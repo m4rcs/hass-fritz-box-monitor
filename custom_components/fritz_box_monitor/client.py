@@ -112,6 +112,10 @@ class FritzBoxMonitorConnectionError(FritzBoxMonitorError):
     """The cable modem could not be reached."""
 
 
+class FritzBoxMonitorSessionExpiredError(FritzBoxMonitorConnectionError):
+    """The box no longer accepts the cached session id."""
+
+
 class FritzBoxMonitorAuthError(FritzBoxMonitorError):
     """Authentication against the cable modem failed."""
 
@@ -408,7 +412,9 @@ class FritzBoxMonitorClient:
             return await self._async_fetch_doc(sid, page)
         except FritzBoxMonitorConnectionError:
             # The box rejects requests with an expired session id:
-            # re-login once and retry before giving up.
+            # re-login once and retry before giving up. Drop the cached
+            # id first so a failed re-login does not keep reusing it.
+            self._sid = None
             sid = await self._async_login()
             return await self._async_fetch_doc(sid, page)
 
@@ -442,8 +448,18 @@ class FritzBoxMonitorClient:
                 "page": page,
                 "xhrId": "all",
             },
+            # An expired session id is answered with a 303 redirect to
+            # the login page rather than an error status; following it
+            # yields an empty, non-JSON body.
+            allow_redirects=False,
         )
-        return cast(dict[str, Any], json.loads(text))
+        try:
+            return cast(dict[str, Any], json.loads(text))
+        except ValueError as err:
+            raise FritzBoxMonitorSessionExpiredError(
+                f"Unexpected non-JSON response for page {page}"
+                " (session expired?)"
+            ) from err
 
     async def _async_request(
         self, method: str, url: str, **kwargs: Any
@@ -457,6 +473,11 @@ class FritzBoxMonitorClient:
             async with self.session.request(
                 method, url, ssl=False, **kwargs
             ) as resp:
+                if 300 <= resp.status < 400:
+                    raise FritzBoxMonitorSessionExpiredError(
+                        f"FRITZ!Box redirected {url} (HTTP {resp.status});"
+                        " session expired"
+                    )
                 resp.raise_for_status()
                 return await resp.text()
         except (TimeoutError, ClientError) as err:

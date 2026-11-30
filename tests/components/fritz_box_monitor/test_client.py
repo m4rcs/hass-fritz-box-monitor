@@ -603,3 +603,38 @@ async def test_expired_sid_triggers_relogin(
 
     assert len(_calls_to(aioclient_mock, "login_sid.lua", "POST")) == 2
     assert len(_calls_to(aioclient_mock, "data.lua")) == 2
+
+
+@pytest.mark.parametrize(
+    ("status", "text"),
+    [
+        # FRITZ!OS 8.x answers an expired SID with a redirect to the
+        # login page instead of an error status.
+        (303, ""),
+        # Should a redirect ever be followed, the body is not JSON.
+        (200, ""),
+    ],
+)
+async def test_redirected_or_empty_data_page_triggers_relogin(
+    hass: HomeAssistant,
+    aioclient_mock: Any,
+    load_fritz_fixture: Callable[[str], str],
+    status: int,
+    text: str,
+) -> None:
+    """An expired SID answered without an error status still re-logins."""
+    aioclient_mock.get(
+        f"{FAKE_BASE_URL}/login_sid.lua?version=2",
+        text=load_fritz_fixture("login_challenge.xml"),
+    )
+    aioclient_mock.post(
+        f"{FAKE_BASE_URL}/login_sid.lua?version=2",
+        text=load_fritz_fixture("login_success.xml"),
+    )
+    aioclient_mock.post(f"{FAKE_BASE_URL}/data.lua", text=text, status=status)
+
+    with pytest.raises(FritzBoxMonitorConnectionError):
+        await _client(hass).get_status()
+
+    assert len(_calls_to(aioclient_mock, "login_sid.lua", "POST")) == 2
+    assert len(_calls_to(aioclient_mock, "data.lua")) == 2
