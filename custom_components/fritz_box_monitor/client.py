@@ -57,6 +57,10 @@ _MAPPED_CHANNEL_KEYS = frozenset(
 # A DOCSIS 3.1 frequency entry describes a band with start and end.
 _RANGE_TOKENS = 2
 
+# An HTTP redirect, answered for an expired session id.
+_HTTP_REDIRECT_MIN = 300
+_HTTP_REDIRECT_MAX = 400
+
 
 @dataclass(frozen=True)
 class DocsisChannel:
@@ -110,6 +114,10 @@ class FritzBoxMonitorError(Exception):
 
 class FritzBoxMonitorConnectionError(FritzBoxMonitorError):
     """The cable modem could not be reached."""
+
+
+class FritzBoxMonitorSessionExpiredError(FritzBoxMonitorConnectionError):
+    """The box no longer accepts the cached session id."""
 
 
 class FritzBoxMonitorAuthError(FritzBoxMonitorError):
@@ -408,7 +416,9 @@ class FritzBoxMonitorClient:
             return await self._async_fetch_doc(sid, page)
         except FritzBoxMonitorConnectionError:
             # The box rejects requests with an expired session id:
-            # re-login once and retry before giving up.
+            # re-login once and retry before giving up. Drop the cached
+            # id first so a failed re-login does not keep reusing it.
+            self._sid = None
             sid = await self._async_login()
             return await self._async_fetch_doc(sid, page)
 
@@ -442,8 +452,25 @@ class FritzBoxMonitorClient:
                 "page": page,
                 "xhrId": "all",
             },
+            # An expired session id is answered with a 303 redirect to
+            # the login page rather than an error status; following it
+            # yields an empty, non-JSON body.
+            allow_redirects=False,
         )
-        return cast(dict[str, Any], json.loads(text))
+        try:
+            return cast(dict[str, Any], json.loads(text))
+        except ValueError as err:
+            # An empty body is the signature of an expired session id:
+            # the box answers the stale request with a redirect whose
+            # target yields no content. Any other non-JSON payload is an
+            # unexpected response, not a session problem.
+            if not text.strip():
+                raise FritzBoxMonitorSessionExpiredError(
+                    f"Empty response for page {page} (session expired?)"
+                ) from err
+            raise FritzBoxMonitorError(
+                f"Unexpected non-JSON response for page {page}"
+            ) from err
 
     async def _async_request(
         self, method: str, url: str, **kwargs: Any
@@ -457,6 +484,13 @@ class FritzBoxMonitorClient:
             async with self.session.request(
                 method, url, ssl=False, **kwargs
             ) as resp:
+                if (
+                    _HTTP_REDIRECT_MIN <= resp.status < _HTTP_REDIRECT_MAX
+                ):
+                    raise FritzBoxMonitorSessionExpiredError(
+                        f"FRITZ!Box redirected {url} (HTTP {resp.status});"
+                        " session expired"
+                    )
                 resp.raise_for_status()
                 return await resp.text()
         except (TimeoutError, ClientError) as err:
