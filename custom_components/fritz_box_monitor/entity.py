@@ -17,12 +17,25 @@ class FritzBoxMonitorEntity(CoordinatorEntity[FritzBoxMonitorCoordinator]):
         super().__init__(coordinator)
         status = coordinator.data
 
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, status.mac)},
-            manufacturer="AVM",
-            model=status.model,
-            name=NAME,
-            serial_number=status.mac,
-        )
-        if status.os_version is not None:
-            self._attr_device_info["sw_version"] = status.os_version
+        # Keyword-only construction: setting a field by key is deprecated
+        # on Home Assistant 2026.12 (dict-style DeviceInfo mapping layer)
+        # and breaks in 2027.12, while attribute assignment requires the
+        # DeviceInfo dataclass of 2026.11+, so neither form supports the
+        # documented floor of Home Assistant 2026.10.
+        if status.os_version is None:
+            self._attr_device_info = DeviceInfo(
+                identifiers={(DOMAIN, status.mac)},
+                manufacturer="AVM",
+                model=status.model,
+                name=NAME,
+                serial_number=status.mac,
+            )
+        else:
+            self._attr_device_info = DeviceInfo(
+                identifiers={(DOMAIN, status.mac)},
+                manufacturer="AVM",
+                model=status.model,
+                name=NAME,
+                serial_number=status.mac,
+                sw_version=status.os_version,
+            )
