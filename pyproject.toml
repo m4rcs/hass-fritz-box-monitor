@@ -13,36 +13,33 @@ description = "Home Assistant integration that monitors a FRITZ!Box cable modem.
 requires-python = ">=3.14.2"
 dependencies = []
 
-[tool.uv]
-# See the vendored wheels and tool.uv.sources below: mock-open and pyric
-# (transitive test dependencies) publish no wheels, and building their
-# sdists fails in some sandboxed environments.
-find-links = ["wheels"]
-
 [dependency-groups]
 dev = [
     "pytest",
     "pytest-cov",
     "ruff",
     "mypy",
-    # Tracks home-assistant/core releases; pinned to HA 2026.10.2.
-    "pytest-homeassistant-custom-component==0.13.368",
+    # Home Assistant's official test package, versioned to match core
+    # releases; pinned to HA 2026.12.2.
+    "pytest-homeassistant==2026.12.2",
     "syrupy",
-    # Transitive test dependencies that publish no wheels; use the
-    # vendored prebuilt wheels so no sdist build is needed.
-    "mock-open==1.4.0",
-    "pyric==0.1.6.3",
 ]
 
+# pyric (pulled in transitively via bluetooth-auto-recovery, a Home
+# Assistant dependency) publishes no wheel; building its sdist fails in
+# some sandboxed environments, so resolve it from the vendored wheel.
 [tool.uv.sources]
-mock-open = { path = "wheels/mock_open-1.4.0-py3-none-any.whl" }
 pyric = { path = "wheels/pyric-0.1.6.3-py2.py3-none-any.whl" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Required by pytest-homeassistant-custom-component.
+# Required by pytest-homeassistant: custom components are imported from
+# the repository root, respx's plugin must stay unloaded, and the hass
+# fixture expects function-scoped event loops.
+pythonpath = ["."]
 asyncio_mode = "auto"
-addopts = "--strict-markers"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "--strict-markers -p no:respx"
 
 [tool.coverage.run]
 source = ["custom_components/fritz_box_monitor"]
@@ -92,5 +89,5 @@ warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
 # The test harness package ships no type information.
-module = "pytest_homeassistant_custom_component.*"
+module = "pytest_homeassistant.*"
 ignore_missing_imports = true

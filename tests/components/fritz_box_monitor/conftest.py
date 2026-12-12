@@ -11,8 +11,8 @@ from typing import Any
 
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import (
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.test_util.aiohttp import (
     AiohttpClientMockResponse,
 )
 from yarl import URL
@@ -22,11 +22,6 @@ from custom_components.fritz_box_monitor.const import DOMAIN
 from .const import FAKE_BASE_URL, FAKE_HOST, FAKE_PASSWORD, FAKE_USERNAME
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
-    """Enable loading the custom integration in all tests."""
 
 
 @pytest.fixture

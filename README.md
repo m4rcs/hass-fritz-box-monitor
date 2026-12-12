@@ -152,10 +152,12 @@ uv run mypy
 ```
 
 The test suite runs against a faked FRITZ!Box web UI built from real,
-sanitized captures. `wheels/` contains prebuilt wheels for the two
-test dependencies (`mock-open`, `pyric`) that publish no wheels of
-their own. CI (`.github/workflows/`) runs the tests and linters on
-every push and pull request.
+sanitized captures, using Home Assistant's official `pytest-homeassistant`
+test package, which is versioned to match HA core releases. `wheels/`
+contains a prebuilt wheel for `pyric`, a transitive dependency that
+publishes none of its own and whose sdist fails to build in some
+sandboxed environments. CI (`.github/workflows/`) runs the tests and
+linters on every push and pull request.
 
 ## License
 

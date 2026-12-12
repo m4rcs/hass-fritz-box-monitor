@@ -1,12 +1,10 @@
 """Shared test setup for the FRITZ!Box Monitor test suite."""
 
 import pytest
-from pytest_homeassistant_custom_component.syrupy import (
+from pytest_homeassistant.syrupy import (
     HomeAssistantSnapshotExtension,
 )
 from syrupy.assertion import SnapshotAssertion
-
-pytest_plugins = ["pytest_homeassistant_custom_component"]
 
 
 @pytest.fixture
